@@ -49,7 +49,7 @@ If your terminal does not find `nudgelight`, use `python -m nudgelight`.
 
 ## Which lights
 
-| | |
+| Your lights | How they connect |
 |---|---|
 | **Keyboards, mice, fans and strips from many brands** | Through [OpenRGB](https://openrgb.org), which controls devices from Razer, Corsair, SteelSeries, ASUS and many others. Open its *SDK Server* tab and press *Start Server*. Nudgelight finds the rest. |
 | **Logitech G213** | Directly, without G HUB or OpenRGB. Needs `pip install hidapi`. |
@@ -61,15 +61,15 @@ If your terminal does not find `nudgelight`, use `python -m nudgelight`.
 
 | | Claude Code | Codex | Antigravity | Gemini CLI |
 |---|:---:|:---:|:---:|:---:|
-| Working and finished | ✅ | ✅ | ✅ | ☑️ |
-| The current step | ✅ | ✅ | ✅ | ☑️ |
-| A question at the end | ✅ | ✅ | ✅ | ☑️ |
-| A question during the work | ✅ | ☑️ | ☑️ | – |
-| A permission request | ☑️ | ☑️ | – | ☑️ |
-| Progress of the plan | ✅ | ☑️ | – | – |
-| A click opens it | ✅ desktop app | ☑️ terminal | ☑️ terminal | ☑️ terminal |
+| Working and finished | ✅ | ✅ | ✅ | 🧪 |
+| The current step | ✅ | ✅ | ✅ | 🧪 |
+| A question at the end | ✅ | ✅ | ✅ | 🧪 |
+| A question during the work | ✅ | 🧪 | 🧪 | – |
+| A permission request | 🧪 | 🧪 | – | 🧪 |
+| Progress of the plan | ✅ | 🧪 | – | – |
+| A click opens it | ✅ desktop app | 🧪 terminal | 🧪 terminal | 🧪 terminal |
 
-✅ seen in a live session &nbsp; ☑️ written from the documentation, waiting for someone to try it &nbsp; – the agent does not report it
+✅ seen in a live session &nbsp; 🧪 written from the documentation, waiting for someone to try it &nbsp; – the agent does not report it
 
 ## What did they do for you?
 
@@ -98,13 +98,13 @@ All four agents can call a program when something happens. Nudgelight's hook wri
 ## Your data stays yours
 
 - **Nothing leaves your computer.** The only connection is to OpenRGB, on your own machine.
-- **What you write is never saved.** The hook keeps one line for the card: the current step, the question, or the first sentence of the result. The next line replaces it.
+- **What you write is never saved.** For the card, the hook keeps one line (the current step, the question, or the first sentence of the result), the steps of the plan, and which folder and session it belongs to. All of it stays in `~/.nudgelight`, and each new line replaces the last.
 - **Commands are cut** to the name of the program, because the rest may hold a password.
 - `story` reads only the times in the transcripts that Claude Code keeps on your computer, and the cards read the title of the session there.
 
 ## Commands and settings
 
-| Command | |
+| Command | What it does |
 |---|---|
 | `nudgelight demo` | Shows all states on your lights |
 | `nudgelight status` | Lists the sessions with their numbers |
@@ -128,7 +128,7 @@ Run `install` again after an update. Settings are optional and live in `~/.nudge
 
 Nudgelight is new. This is what has been tried, and what has not:
 
-| | |
+| Where | How far |
 |---|---|
 | Windows 11, Logitech G213, taskbar cards | In use while this was built |
 | **OpenRGB** | Tested against a stand-in server that follows its documentation. **Not yet tried on a real device.** |

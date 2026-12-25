@@ -49,7 +49,7 @@ Tuşlarını tek tek yakabilen klavyelerde <kbd>1</kbd>–<kbd>9</kbd> tuşları
 
 ## Verilerin sende kalır
 
-Hiçbir şey bilgisayarından çıkmaz. Senin yazdıkların hiç kaydedilmez. Kart için yalnız tek satır tutulur ve sıradaki satır onun yerine geçer.
+Hiçbir şey bilgisayarından çıkmaz. Senin yazdıkların hiç kaydedilmez. Kart için yalnız son satır, planın adımları ve oturumun klasörü tutulur. Bunlar `~/.nudgelight` klasöründedir ve her yeni satır eskisinin yerine geçer.
 
 ## Yardım edebilirsin
 
