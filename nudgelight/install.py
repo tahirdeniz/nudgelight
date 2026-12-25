@@ -59,8 +59,10 @@ def place_hook():
 
 
 def ours(entry):
-    text = json.dumps(entry)
-    return "nudgelight" in text and "hook.py" in text
+    def even(text):
+        return text.replace("\\\\", "/").replace("\\", "/")
+    text = even(json.dumps(entry, ensure_ascii=False))
+    return "hook.py" in text and ("nudgelight" in text or even(HOOK) in text or even(plain(HOOK)) in text)
 
 
 def without(settings, agent):

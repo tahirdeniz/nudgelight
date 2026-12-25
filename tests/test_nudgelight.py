@@ -425,6 +425,21 @@ class Install(unittest.TestCase):
                 with open(file, encoding="utf-8") as f:
                     self.assertEqual(json.load(f), before, "uninstalling brings the file back")
 
+    def test_uninstall_from_a_folder_with_another_name(self):
+        file, usual = os.path.join(HOME, "other.json"), install.HOOK
+        try:
+            for folder in (r"C:/My lights\hook.py", "/home/a/ışık/hook.py"):
+                install.HOOK = folder
+                for agent in ("claude", "codex", "gemini"):
+                    with open(file, "w", encoding="utf-8") as f:
+                        json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python my/hook.py"}]}]}}, f)
+                    install.change(agent, file)
+                    install.change(agent, file, remove=True)
+                    with open(file, encoding="utf-8") as f:
+                        self.assertEqual(json.load(f), {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python my/hook.py"}]}]}}, (folder, agent))
+        finally:
+            install.HOOK = usual
+
     def test_the_hook_survives_without_the_package(self):
         file = os.path.join(HOME, "gone.json")
         install.change("claude", file)
