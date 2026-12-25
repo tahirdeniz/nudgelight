@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nudgelight"
+version = "0.1.0"
+description = "Your keyboard lights show what your AI agents are doing: working, waiting for you, finished."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+g213 = ["hidapi>=0.14"]
+
+[project.scripts]
+nudgelight = "nudgelight.__main__:main"
+
+[tool.setuptools]
+packages = ["nudgelight", "nudgelight.lights"]
+
+[tool.setuptools.package-data]
+nudgelight = ["story.html"]

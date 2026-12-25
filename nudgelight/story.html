@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nudgelight</title>
+<style>
+  :root { --night: #0a0c11; --ink: #eef2fa; --soft: #97a1b5; --line: #232936; --blue: #3c78ff; --orange: #ff6a1f; --now: var(--night); }
+  * { box-sizing: border-box; }
+  html { background: var(--night); color-scheme: dark; }
+  body { margin: 0; color: var(--ink); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #glow { height: 6px; background: var(--now); box-shadow: 0 0 60px 6px var(--now); transition: background .25s, box-shadow .25s; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; max-width: 1240px; margin: 0 auto; padding: 32px 28px 48px; }
+  #poster { width: 100%; height: auto; display: block; cursor: crosshair; }
+  aside { position: sticky; top: 28px; align-self: start; }
+  h1 { font: 600 34px/1.05 Bahnschrift, "DIN Condensed", "Roboto Condensed", sans-serif; margin: 0 0 4px; text-wrap: balance; }
+  #facts { list-style: none; margin: 14px 0 18px; padding: 0; }
+  #facts li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+  #facts span { color: var(--soft); }
+  #facts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #clock { font: 600 64px/1 Bahnschrift, "DIN Condensed", sans-serif; font-variant-numeric: tabular-nums; margin: 18px 0 2px; }
+  #says { margin: 0; min-height: 1.5em; color: var(--soft); }
+  #day { width: 100%; height: 120px; display: block; margin: 0 0 14px; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  button { font: inherit; font-weight: 600; color: var(--ink); background: #171b25; border: 1px solid #2c3444; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+  button:hover { background: #1f2532; }
+  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  #play { flex: 1; background: var(--blue); border-color: var(--blue); color: #fff; }
+  #play:hover { background: #5589ff; }
+  .step { padding: 10px 12px; }
+  #hint { color: var(--soft); font-size: 14px; margin: 14px 0 0; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 40px; } aside { position: static; order: -1; } }
+</style>
+</head>
+<body>
+<div id="glow"></div>
+<main>
+  <canvas id="poster" role="img"></canvas>
+  <aside>
+    <h1 id="title"></h1>
+    <p id="clock" hidden></p>
+    <p id="says" aria-live="off"></p>
+    <ul id="facts"></ul>
+    <canvas id="day" role="img"></canvas>
+    <div class="row"><button class="step" id="before">‹</button><button id="play"></button><button class="step" id="after">›</button></div>
+    <div class="row"><button id="save" style="flex:1"></button></div>
+    <p id="hint"></p>
+  </aside>
+</main>
+<script>
+const data = /*DATA*/null, tr = document.documentElement.lang === "tr", locale = tr ? "tr-TR" : "en-GB";
+const T = tr ? {
+  worked: h => `${h} saat çalıştı.`, waited: h => `${h} saat seni bekledi.`, asked: "soru sordu", median: "genelde cevap süren", together: "oturum aynı anda", you: "mesaj yazdın",
+  min: "dk", play: "Bu günü klavyemde oynat", stop: "Durdur", save: "Posteri indir", before: "Önceki gün", after: "Sonraki gün",
+  work: "Çalıştı", wait: "Seni bekledi", asks: "Soru sordu", peak: "En çok aynı anda", h: "sa", calm: "Sessiz. Kimse çalışmıyor.", waiting: "Soru sordu, seni bekliyor.",
+  working: n => n > 1 ? `${n} oturum birlikte çalışıyor.` : "Çalışıyor.", hint: "Her çizgi bir gün. Tepeler çalışan oturumlar, turuncu yerler cevabını bekleyen sorular. Bir güne tıkla. Bir bekleyiş en çok 1 saat sayılır.",
+  poster: "Yapay zekâ günlüğü", nothing: "O gün çalışmadı.", none: "yok" } : {
+  worked: h => `Worked ${h} hours.`, waited: h => `Waited ${h} hours for you.`, asked: "questions asked", median: "median time to your answer", together: "sessions at once", you: "messages from you",
+  min: "min", play: "Play this day on my keyboard", stop: "Stop", save: "Download the poster", before: "Previous day", after: "Next day",
+  work: "Worked", wait: "Waited for you", asks: "Questions", peak: "Most at once", h: "h", calm: "Quiet. Nobody is working.", waiting: "It asked something and waits for you.",
+  working: n => n > 1 ? `${n} sessions are working together.` : "Working.", hint: "Each line is a day. Hills are working sessions, orange marks are questions that waited for your answer. Click a day. One wait counts for one hour at most.",
+  poster: "AI diary", nothing: "No work on that day.", none: "none" };
+const $ = id => document.getElementById(id), days = data.work.length, steps = data.work[0].length, PLAY = 40;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const number = (x, digits = 0) => x.toLocaleString(locale, { maximumFractionDigits: digits });
+const date = (i, options) => { const [y, m, d] = data.first.split("-").map(Number); return new Date(y, m - 1, d + i).toLocaleDateString(locale, options); };
+const send = what => fetch(what, { method: "POST" }).catch(() => {});
+
+const smooth = data.work.map(row => row.map((_, i) => { let sum = 0, weight = 0; for (let k = -4; k <= 4; k++) { const w = Math.exp(-k * k / 5); sum += (row[i + k] || 0) * w; weight += w; } return sum / weight; }));
+let chosen = days - 1, playing = null;
+
+/* The poster: one line for each day, the newest in front. */
+const W = 1080, H = 1440, poster = $("poster"), LEFT = 64, RIGHT = W - 64, TOP = 330, BOTTOM = H - 196;
+const gap = (BOTTOM - TOP) / Math.max(12, days), hill = Math.min(26, Math.max(15, gap * 1.7));
+const DIN = "Bahnschrift, 'DIN Condensed', 'Roboto Condensed', sans-serif", TEXT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+const x = i => LEFT + (RIGHT - LEFT) * i / steps, y = d => BOTTOM - (days - 1 - d) * gap;
+function setUp(c, w, h) { const r = 2; c.width = w * r; c.height = h * r; const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return g; }
+const P = setUp(poster, W, H);
+
+function shade(level) { const t = Math.min(1, level / 3), a = [52, 66, 98], b = [60, 120, 255], c = [206, 222, 255];
+  const mix = (p, q, k) => p.map((v, i) => Math.round(v + (q[i] - v) * k)); return `rgb(${t < .4 ? mix(a, b, t / .4) : mix(b, c, (t - .4) / .6)})`; }
+
+function ridge(g, row, wait, base, scale, px, night, bold) {
+  g.beginPath(); g.moveTo(px(0), base);
+  for (let i = 0; i < steps; i++) g.lineTo(px(i + .5), base - row[i] * scale);
+  g.lineTo(px(steps), base); g.closePath(); g.fillStyle = night; g.fill();
+  g.lineWidth = bold ? 2.2 : 1.35; g.lineJoin = g.lineCap = "round";
+  for (let i = 0; i < steps - 1; i++) { g.strokeStyle = shade((row[i] + row[i + 1]) / 2); g.beginPath(); g.moveTo(px(i + .5), base - row[i] * scale); g.lineTo(px(i + 1.5), base - row[i + 1] * scale); g.stroke(); }
+  g.strokeStyle = "#ff6a1f"; g.lineWidth = bold ? 3.4 : 2.5;
+  for (let i = 0; i < steps; i++) if (wait[i] > .15) { const next = Math.min(steps - 1, i + 1); g.beginPath(); g.moveTo(px(i + .5), base - row[i] * scale); g.lineTo(px(next + .5), base - row[next] * scale); g.stroke(); }
+}
+
+let still = null;      /* the finished poster, so that a replay does not draw 80 days sixty times a second */
+function draw(time) {
+  if (time === undefined && still) { P.setTransform(1, 0, 0, 1, 0, 0); P.drawImage(still, 0, 0); P.setTransform(2, 0, 0, 2, 0, 0); return; }
+  P.fillStyle = "#0a0c11"; P.fillRect(0, 0, W, H);
+  P.textBaseline = "alphabetic"; P.textAlign = "left";
+  P.fillStyle = "#97a1b5"; P.font = `400 21px ${TEXT}`;
+  P.fillText(`${date(0, { day: "numeric", month: "long" })} – ${date(days - 1, { day: "numeric", month: "long", year: "numeric" })}`, LEFT, 84);
+  P.font = `600 88px ${DIN}`; P.fillStyle = "#eef2fa"; P.fillText(T.worked(number(data.worked_hours)), LEFT, 176);
+  P.fillStyle = "#ff6a1f"; P.fillText(T.waited(number(data.waited_hours)), LEFT, 266);
+  for (let d = 0; d < days; d++) {
+    const grow = time === undefined ? 1 : Math.max(0, Math.min(1, (time - d * 1400 / days) / 900)), ease = 1 - Math.pow(1 - grow, 3);
+    if (grow <= 0) continue;
+    P.globalAlpha = Math.min(1, grow * 2);
+    ridge(P, smooth[d], ease > .98 ? data.wait[d] : [], y(d), hill * ease, x, "#0a0c11", false);
+  }
+  P.globalAlpha = 1; P.fillStyle = "#6f7a90"; P.font = `400 17px ${TEXT}`; P.textAlign = "left";
+  for (let d = 0; d < days; d++) if ((d === 0 && days > 12 && Number(date(8, { day: "numeric" })) > 8) || date(d, { day: "numeric" }) === "1") P.fillText(date(d, { month: "short" }), RIGHT + 12, y(d) + 5);
+  P.textAlign = "center";
+  for (const h of [0, 6, 12, 18, 24]) P.fillText(String(h).padStart(2, "0") + ":00", Math.min(RIGHT - 22, Math.max(LEFT + 22, x(h * 60 / data.step))), BOTTOM + 34);
+  const facts = [[number(data.questions), T.asked], [`${number(data.median_minutes, 1)} ${T.min}`, T.median], [number(data.peak), T.together], [number(data.messages), T.you]];
+  P.textAlign = "left"; facts.forEach(([big, small], i) => { const left = LEFT + i * (RIGHT - LEFT) / 4;
+    P.fillStyle = "#eef2fa"; P.font = `600 40px ${DIN}`; P.fillText(big, left, H - 84); P.fillStyle = "#97a1b5"; P.font = `400 17px ${TEXT}`; P.fillText(small, left, H - 56); });
+  if (time === undefined) { still = document.createElement("canvas"); still.width = poster.width; still.height = poster.height; still.getContext("2d").drawImage(poster, 0, 0); }
+}
+function mark() {      /* which day is chosen, and where the replay is; never part of the saved picture */
+  P.fillStyle = "#3c78ff"; P.beginPath(); P.arc(LEFT - 18, y(chosen) - 4, 5, 0, 7); P.fill();
+  if (playing) { const at = x(playing.i); P.strokeStyle = "#ffffff"; P.lineWidth = 2; P.beginPath(); P.moveTo(at, y(chosen) + 8); P.lineTo(at, y(chosen) - hill * 3); P.stroke(); }
+}
+
+const D = setUp($("day"), 340, 120);
+function drawDay() {
+  D.fillStyle = "#0a0c11"; D.fillRect(0, 0, 340, 120);
+  const row = smooth[chosen], top = Math.max(1.5, ...row);
+  ridge(D, row, data.wait[chosen], 104, 92 / top, i => 2 + 336 * i / steps, "#10141d", true);
+  D.fillStyle = "#6f7a90"; D.font = `12px ${TEXT}`; [["00", 2, "left"], ["12", 170, "center"], ["24", 338, "right"]].forEach(([t, at, side]) => { D.textAlign = side; D.fillText(t, at, 118); });
+  if (playing) { const at = 2 + 336 * playing.i / steps; D.strokeStyle = "#fff"; D.lineWidth = 2; D.beginPath(); D.moveTo(at, 6); D.lineTo(at, 104); D.stroke(); }
+}
+const hours = list => { const m = list.reduce((a, b) => a + b, 0) * data.step; return m < 1 ? T.none : m < 60 ? `${Math.round(m)} ${T.min}` : `${number(m / 60, 1)} ${T.h}`; };
+function show() {
+  $("title").textContent = date(chosen, { weekday: "long", day: "numeric", month: "long" });
+  const peak = Math.max(...data.work[chosen]), worked = peak > 0;
+  $("facts").replaceChildren(...[[T.work, hours(data.work[chosen])], [T.wait, hours(data.wait[chosen])], [T.asks, number(data.asked[chosen])], [T.peak, worked ? number(Math.max(1, Math.round(peak))) : T.none]].map(([a, b]) => {
+    const li = document.createElement("li"), s = document.createElement("span"), v = document.createElement("b"); s.textContent = a; v.textContent = b; li.append(s, v); return li; }));
+  if (!playing) $("says").textContent = worked ? "" : T.nothing;
+  $("before").style.visibility = chosen ? "" : "hidden"; $("after").style.visibility = chosen < days - 1 ? "" : "hidden";
+  draw(); mark(); drawDay();
+}
+function choose(d) { if (playing) stop(); chosen = Math.max(0, Math.min(days - 1, d)); show(); }
+function light(i) {
+  if (data.wait[chosen][i] > .15) return ["#ff5a0a", T.waiting];
+  const n = data.work[chosen][i];
+  if (n > .05) { const k = .4 + .6 * Math.min(1, n / 3); return [`rgb(${[60, 120, 255].map(v => Math.round(v * k))})`, T.working(Math.max(1, Math.round(n)))]; }
+  return ["#c9ced8", T.calm];
+}
+function stop() { if (!playing) return; cancelAnimationFrame(playing.frame); playing = null; send("stop"); document.documentElement.style.setProperty("--now", "#0a0c11"); $("clock").hidden = true; $("says").textContent = ""; $("play").textContent = T.play; show(); }
+function play() {
+  if (playing) return stop();
+  playing = { i: 0, begin: performance.now(), frame: 0 }; send("play/" + chosen); $("play").textContent = T.stop; $("clock").hidden = false;
+  const tick = now => { const at = (now - playing.begin) / 1000 / PLAY; if (at >= 1) return stop();
+    playing.i = Math.max(0, at) * steps; const i = Math.floor(playing.i), m = Math.floor(playing.i * data.step), [color, words] = light(i);
+    $("clock").textContent = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); $("says").textContent = words;
+    document.documentElement.style.setProperty("--now", color); draw(); mark(); drawDay(); playing.frame = requestAnimationFrame(tick); };
+  playing.frame = requestAnimationFrame(tick);
+}
+poster.addEventListener("click", e => { const r = poster.getBoundingClientRect(), at = (e.clientY - r.top) / r.height * H; if (at > TOP - 60 && at < BOTTOM + 20) choose(Math.round(days - 1 - (BOTTOM - at - 4) / gap)); });
+$("before").onclick = () => choose(chosen - 1); $("after").onclick = () => choose(chosen + 1); $("play").onclick = play;
+addEventListener("keydown", e => { if (e.target.tagName !== "BUTTON" || e.key.startsWith("Arrow")) { if (["ArrowUp", "ArrowLeft"].includes(e.key)) { e.preventDefault(); choose(chosen - 1); } if (["ArrowDown", "ArrowRight"].includes(e.key)) { e.preventDefault(); choose(chosen + 1); } } });
+$("save").onclick = () => { draw(); poster.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "nudgelight.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); show(); }); };
+$("play").textContent = T.play; $("save").textContent = T.save; $("hint").textContent = T.hint; document.title = T.poster;
+$("before").setAttribute("aria-label", T.before); $("after").setAttribute("aria-label", T.after);
+poster.setAttribute("aria-label", `${T.worked(number(data.worked_hours))} ${T.waited(number(data.waited_hours))} ${number(data.questions)} ${T.asked}.`);
+$("day").setAttribute("aria-label", T.hint);
+show();
+if (!calm) { const begin = performance.now(); const grow = now => { if (playing || now - begin > 2400) return show(); draw(now - begin); requestAnimationFrame(grow); }; requestAnimationFrame(grow); }
+setInterval(() => send("alive"), 5000);
+addEventListener("pagehide", () => navigator.sendBeacon("stop"));
+</script>
+</body>
+</html>
